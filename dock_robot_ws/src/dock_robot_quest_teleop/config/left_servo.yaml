@@ -1,0 +1,61 @@
+# ============================================================================
+# MoveIt Servo —— 左臂
+#
+# dock_robot 的左臂是 5 轴（joint1..joint5），SRDF 组名 left_arm，
+# 末端 link 是 link5。Servo 的 joint 命令直接写到 left_arm_controller
+# 的 joint_trajectory 话题上。
+#
+# 与 guohua_ws 参考实现的差异：
+#   - move_group_name: left_arm        （原来是 7 轴臂）
+#   - ee_frame_name:   link5
+#   - planning_frame:  base_footprint  （URDF 根，SRDF 未声明 virtual joint）
+#   - 补充了 Humble 需要的 planning_frame / ee_frame_name /
+#     robot_link_command_frame 三个键
+#   - joint_limit_margins 按 5 个关节显式给值
+# ============================================================================
+
+move_group_name: left_arm
+planning_frame: base_footprint
+ee_frame_name: link5
+robot_link_command_frame: base_link
+
+# move_group 也在跑，Servo 不要抢 planning scene 的发布权
+is_primary_planning_scene_monitor: false
+
+# speed_units: 输入单位就是 m/s 和 rad/s
+command_in_type: "speed_units"
+scale:
+  linear: 0.08        # 与 quest_teleop.yaml 的 max_linear_speed 保持一致
+  rotational: 0.40
+  joint: 0.30
+
+publish_period: 0.02
+max_expected_latency: 0.10
+
+command_out_type: trajectory_msgs/JointTrajectory
+publish_joint_positions: true
+publish_joint_velocities: false
+publish_joint_accelerations: false
+
+use_smoothing: true
+smoothing_filter_plugin_name: "online_signal_smoothing::ButterworthFilterPlugin"
+
+# 奇异点保护。5 轴臂本来就容易接近奇异，阈值给得比 7 轴宽一点，
+# 但 hard_stop 之后 Servo 会拒绝运动，需要先退回安全姿态。
+lower_singularity_threshold: 17.0
+hard_stop_singularity_threshold: 30.0
+leaving_singularity_threshold_multiplier: 2.0
+joint_limit_margins: [0.15, 0.15, 0.15, 0.15, 0.15]
+
+# 话题：~ 展开为 /left_servo
+cartesian_command_in_topic: ~/delta_twist_cmds
+joint_command_in_topic: ~/delta_joint_cmds
+joint_topic: /joint_states
+status_topic: ~/status
+command_out_topic: /left_arm_controller/joint_trajectory
+
+check_collisions: true
+collision_check_rate: 10.0
+self_collision_proximity_threshold: 0.01
+scene_collision_proximity_threshold: 0.02
+check_octomap_collisions: false

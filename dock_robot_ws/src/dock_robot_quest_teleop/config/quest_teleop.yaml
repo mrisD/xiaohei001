@@ -1,0 +1,65 @@
+# ============================================================================
+# Quest VR 遥操作节点参数（dock_robot 双臂）
+#
+# 与 guohua_ws 的 quest_teleop.yaml 保持同一套语义，有几处针对本机的调整：
+#   - enable_rotation: false  本机 5 轴臂，无法任意满足 6 维末端速度
+#   - enable_gripper:  false  本机夹爪未接入 ros2_control
+#   - invert_vertical_command: false  （若发现上下方向相反就改成 true）
+#   - max_linear_speed 从 0.15 降到 0.08，首次上机更保守
+# ============================================================================
+
+quest_dual_arm_teleop:
+  ros__parameters:
+    bind_address: "0.0.0.0"
+    tcp_port: 5005
+
+    base_frame: "base_link"
+    quest_frame: "quest_tracking"
+
+    # MoveIt Servo 的笛卡尔速度输入话题
+    left_twist_topic: "/left_servo/delta_twist_cmds"
+    right_twist_topic: "/right_servo/delta_twist_cmds"
+
+    # 夹爪（本机暂无对应控制器，enable_gripper=false 时不会真的下发）
+    left_gripper_topic: "/left_gripper_controller/joint_trajectory"
+    right_gripper_topic: "/right_gripper_controller/joint_trajectory"
+    left_gripper_joint: "gripper_left_finger_joint"
+    right_gripper_joint: "gripper_left_finger_joint"
+
+    # ---- 本机能力开关 ----
+    # 5 轴臂：平移遥操作用，旋转默认关闭
+    enable_rotation: false
+    # 夹爪未接硬件：扳机键只做诊断
+    enable_gripper: false
+
+    # 若发现手柄上抬 -> 机械臂下降，把这个改成 true
+    invert_vertical_command: false
+
+    # ---- 速度映射 ----
+    # 手柄速度 * translation_scale 得到末端速度；再被 max_linear_speed 截断
+    translation_scale: 0.70
+    rotation_scale: 0.75
+    max_linear_speed: 0.08     # m/s，首次上机建议 0.03~0.05
+    max_angular_speed: 0.40    # rad/s
+
+    # ---- 按键阈值 ----
+    # 侧握键 >= 该值视为握住 = 使能对应侧机械臂
+    grip_threshold: 0.65
+    # 扳机键回环阈值：按下 > press 切换一次，松开到 < release 才允许下次切换
+    trigger_press_threshold: 0.65
+    trigger_release_threshold: 0.35
+    gripper_open_position: 0.0
+    gripper_closed_position: 0.06
+    gripper_motion_time: 0.50
+
+    # ---- 保护 ----
+    # 超过该时间没收到 Quest 数据 -> 两臂零速度 + 复位基准
+    input_timeout: 0.15
+    # 一阶低通：越小越平滑越滞后，越大响应越快越抖
+    filter_alpha: 0.35
+    # 单帧位移/转角跳变上限，防手柄重定位或跟踪丢失导致突动
+    max_packet_translation_jump: 0.12
+    max_packet_rotation_jump: 0.70
+
+    # 节点内部控制循环频率（Hz），与 Quest 约 72 Hz 的数据率配合
+    control_rate: 100.0

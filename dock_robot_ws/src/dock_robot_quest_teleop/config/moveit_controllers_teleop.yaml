@@ -1,0 +1,39 @@
+# ============================================================================
+# 遥操作模式下给 move_group 用的控制器表
+#
+# 为什么不用 dock_robot_moveit_config/config/moveit_controllers.yaml：
+# 那份里还列了 mobile_controller（关节名 base_left_wheel_joint 在当前 URDF
+# 里不存在）和 body_controller（本 launch 没有 spawn），move_group 启动时
+# 会因此报 "Unable to identify any set of controllers"。
+#
+# 遥操作只需要左/右两条臂，这里只声明这两个。
+# ============================================================================
+
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - left_arm_controller
+    - right_arm_controller
+
+  left_arm_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - joint1
+      - joint2
+      - joint3
+      - joint4
+      - joint5
+
+  right_arm_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - jointr1
+      - jointr2
+      - jointr3
+      - jointr4
+      - jointr5

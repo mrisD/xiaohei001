@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dock_robot_quest_teleop</name>
+  <version>0.1.0</version>
+  <description>
+    Meta Quest 3S 双手柄 VR 遥操作 dock_robot 双臂（5 轴）。
+    移植自 guohua_ws/quest_dual_arm_teleop，数据链路与 Unity 端协议保持完全一致，
+    因此可以直接复用原 APK（QuestDualArmTeleop.apk）。
+  </description>
+  <maintainer email="2173554564@qq.com">mrding</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>trajectory_msgs</depend>
+  <depend>eigen</depend>
+
+  <exec_depend>moveit_servo</exec_depend>
+  <exec_depend>moveit_ros_move_group</exec_depend>
+  <exec_depend>moveit_configs_utils</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>dock_robot_moveit_config</exec_depend>
+  <exec_depend>dock_robot_hardware</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

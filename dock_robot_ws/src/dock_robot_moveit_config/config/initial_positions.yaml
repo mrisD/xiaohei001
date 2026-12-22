@@ -1,9 +1,9 @@
 # Default initial positions for my_robot's ros2_control fake system
 
 initial_positions:
-  base_left_wheel_joint: 0
+  lf_wheel_joint: 0
   base_lift_joint: 0
-  base_right_wheel_joint: 0
+  rf_wheel_joint: 0
   joint1: 0
   # joint2: 1.57
   joint2: 0

@@ -89,12 +89,17 @@ static bool init_channel(int ch, UCHAR t0, UCHAR t1, UCHAR mode)
     return true;
 }
 
-static bool send_frame(int ch, unsigned int id, const BYTE *data, BYTE len)
+static bool send_frame(int ch, unsigned int id, const BYTE *data, BYTE len,
+                       BYTE send_type = 1)
 {
+    // ZLG SendType: 0=正常发送, 1=单次发送, 2=自发自收(自测试),
+    //               3=单次自发自收(自测试)。
+    // 注意：自发自收必须用 2/3，用 1 只是“普通单次发送”，
+    // 设备不会把帧回收到自己的接收缓冲区。
     VCI_CAN_OBJ f;
     memset(&f, 0, sizeof(f));
     f.ID         = id;
-    f.SendType   = 1;          // 单次发送
+    f.SendType   = send_type;
     f.RemoteFlag = 0;
     f.ExternFlag = 0;          // 标准帧
     f.DataLen    = len;
@@ -126,7 +131,8 @@ static int run_loopback(const BaudCfg &bc)
         ret = 1;
     } else {
         const BYTE payload[8] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 };
-        send_frame(0, 0x123, payload, 8);
+        // SendType=2：自发自收，设备会把发出的帧放回自己的接收缓冲区
+        send_frame(0, 0x123, payload, 8, 2);
 
         VCI_CAN_OBJ buf[10];
         ULONG n = VCI_Receive(VCI_USBCAN2, 0, 0, buf, 10, 500);

@@ -248,19 +248,95 @@ static int run_sniff(const BaudCfg &bc, int seconds)
     return total > 0 ? 0 : 2;
 }
 
+// ------------------------------------------------------------
+// CAN ID 扫描：向两个通道的候选 ID 逐一发送 0x08 查询，
+// 统计每个「实际通道 + ID」的应答帧数，用于确认电机 ID 是否正确。
+// ------------------------------------------------------------
+static int run_scan(const BaudCfg &bc, int seconds, int max_id)
+{
+    printf("=== CAN ID 扫描  %d kbps  ID 1..0x%02X ===\n", bc.kbps, max_id);
+    if (VCI_OpenDevice(VCI_USBCAN2, 0, 0) != STATUS_OK) {
+        printf("VCI_OpenDevice 失败：设备没插 / 被占用 / 没权限\n");
+        return 1;
+    }
+    print_board_info();
+    if (!init_channel(0, bc.t0, bc.t1, 0) || !init_channel(1, bc.t0, bc.t1, 0)) {
+        printf("通道初始化失败\n");
+        VCI_CloseDevice(VCI_USBCAN2, 0);
+        return 1;
+    }
+
+    const BYTE q = 0x08;
+    auto query_all = [&]() {
+        for (int ch = 0; ch < 2; ++ch) {
+            for (int id = 1; id <= max_id; ++id) send_frame(ch, (unsigned int)id, &q, 1);
+        }
+    };
+
+    std::map<std::pair<int, unsigned int>, int> counts;
+    std::map<std::pair<int, unsigned int>, std::string> first;
+    auto t_start = std::chrono::steady_clock::now();
+    auto t_last = t_start;
+    VCI_CAN_OBJ buf[100];
+    int total = 0;
+
+    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count() < seconds) {
+        auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration<double>(now - t_last).count() > 0.2) {
+            query_all();
+            t_last = now;
+        }
+        for (int ch = 0; ch < 2; ++ch) {
+            ULONG n = VCI_Receive(VCI_USBCAN2, 0, ch, buf, 100, 0);
+            for (ULONG i = 0; i < n; ++i) {
+                ++total;
+                auto key = std::make_pair(ch, (unsigned int)buf[i].ID);
+                ++counts[key];
+                if (!first.count(key)) {
+                    char line[64];
+                    int off = snprintf(line, sizeof(line), "DLC=%u Data=", buf[i].DataLen);
+                    for (int k = 0; k < buf[i].DataLen && k < 8; ++k)
+                        off += snprintf(line + off, sizeof(line) - off, "%02X ", buf[i].Data[k]);
+                    first[key] = line;
+                }
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    printf("\n---------------- 扫描结果（按实际通道） ----------------\n");
+    if (total == 0) {
+        printf("  没有收到任何应答\n");
+    } else {
+        for (auto &kv : counts) {
+            printf("  [%s] ID=0x%02X  收到 %4d 帧  %s\n",
+                   CH_NAME[kv.first.first], kv.first.second, kv.second,
+                   first[kv.first].c_str());
+        }
+    }
+    printf("总收帧数: %d\n", total);
+    VCI_CloseDevice(VCI_USBCAN2, 0);
+    return total > 0 ? 0 : 2;
+}
+
 int main(int argc, char **argv)
 {
     int baud_kbps = 500;
     int seconds   = 3;
     bool loopback = false;
+    bool scan     = false;
+    int max_id    = 0x20;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--baud" && i + 1 < argc)          baud_kbps = atoi(argv[++i]);
         else if (a == "--seconds" && i + 1 < argc)  seconds   = atoi(argv[++i]);
+        else if (a == "--max-id" && i + 1 < argc)   max_id    = (int)strtol(argv[++i], nullptr, 0);
+        else if (a == "--scan")                     scan      = true;
         else if (a == "--loopback")                 loopback  = true;
         else if (a == "-h" || a == "--help") {
-            printf("用法: can_probe [--baud 1000|500|250|125] [--seconds N] [--loopback]\n");
+            printf("用法: can_probe [--baud 1000|500|250|125] [--seconds N] [--loopback]\n"
+                   "      can_probe --scan [--max-id 0x20] [--baud ...] [--seconds N]\n");
             return 0;
         }
     }
@@ -272,5 +348,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    return loopback ? run_loopback(*bc) : run_sniff(*bc, seconds);
+    if (loopback) return run_loopback(*bc);
+    if (scan)     return run_scan(*bc, seconds, max_id);
+    return run_sniff(*bc, seconds);
 }

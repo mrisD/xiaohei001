@@ -76,10 +76,11 @@ cleanup() {
     trap - EXIT INT TERM HUP
     echo
     echo "[mapping_2d] 正在停止建图..."
-    # 两组各自是一个进程组（setsid），先整组发 SIGINT（等价于终端 Ctrl+C）
+    # RViz 用 SIGTERM（有 Ogre 的版本收到 SIGINT 偶发段错误）
     if [ -n "$RVIZ_PID" ]; then
-        kill -INT -- "-$RVIZ_PID" 2>/dev/null || kill -INT "$RVIZ_PID" 2>/dev/null
+        kill -TERM -- "-$RVIZ_PID" 2>/dev/null || kill -TERM "$RVIZ_PID" 2>/dev/null
     fi
+    # ros2 launch + 全部节点是一个进程组：整组 SIGINT（等价于终端 Ctrl+C）
     kill -INT -- "-$MAP_PID" 2>/dev/null || kill -INT "$MAP_PID" 2>/dev/null
     sleep 3
     # 还活着的就 SIGTERM 整组
@@ -89,6 +90,12 @@ cleanup() {
         fi
     done
     sleep 2
+    # 仍不退就 SIGKILL 整组
+    for p in "$RVIZ_PID" "$MAP_PID"; do
+        if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+            kill -KILL -- "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null
+        fi
+    done
     echo "[mapping_2d] 已停止"
 }
 trap cleanup EXIT INT TERM HUP

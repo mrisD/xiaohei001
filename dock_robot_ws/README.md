@@ -173,6 +173,9 @@ colcon build --packages-select dock_robot_hardware --symlink-install
 # ① 先切硬件插件（见第 6 节），确认 config/my_robot.ros2_control.xacro 用的是 ArmHardwareInterface
 # ② 启动
 ros2 launch dock_robot_bringup dock_robot_moveit.launch.py
+
+# 或一键脚本：自动 source 环境、检查重复启动/CAN 占用，Ctrl+C 清理双臂+MoveIt+RViz
+bash scripts/start_dual_arm_rviz.sh
 ```
 
 启动成功的标志（`ros2_control_node` 的输出里）：

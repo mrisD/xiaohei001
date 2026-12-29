@@ -16,7 +16,7 @@ CAN_DRIVER::~CAN_DRIVER()
 }
 
 // ==========================
-// 角度 -> 编码器计数（18bit 输出端，262144 计数/圈）
+// 角度 -> 编码器计数
 // ==========================
 int32_t CAN_DRIVER::angle_to_cnt(float angle)
 {
@@ -26,7 +26,7 @@ int32_t CAN_DRIVER::angle_to_cnt(float angle)
 }
 
 // ==========================
-// 编码器计数 -> 角度（18bit 输出端，262144 计数/圈）
+// 编码器计数 -> 角度
 // ==========================
 float CAN_DRIVER::cnt_to_angle(int32_t cnt)
 {

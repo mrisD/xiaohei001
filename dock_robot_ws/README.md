@@ -278,7 +278,7 @@ ros2 launch dock_robot_moveit_config self_map_nav.launch.py \
   map:=$(ros2 pkg prefix dock_robot_moveit_config)/share/dock_robot_moveit_config/maps/map_1774184152.yaml
 ```
 
-真机建图 / 导航走 WHEELTEC 那一套（一键脚本）：
+真机 **2D** 建图 / 导航走 WHEELTEC 那一套（一键脚本，2D 雷达为镭神 N10Plus）：
 
 ```bash
 # ① 建图：起 底盘串口+EKF+2D雷达+slam_toolbox，有显示时同时开 RViz
@@ -300,6 +300,48 @@ ros2 launch wheeltec_nav2 wheeltec_nav2.launch.py \
 ```
 
 > 注意：仓库原有的 `wheeltec_nav2/launch/save_map.launch.py` 里写死了 `/home/wheeltec/...` 路径，本机用不了；请用 `scripts/save_map.sh`。
+
+### 5.6 真机 3D 建图（Mid-360L + FAST-LIO2，只建图不导航）
+
+真机 3D 建图使用 **Livox Mid-360L + FAST-LIO2**（`fast_lio` 包，装在 `~/livox_ws`），只输出 3D 点云地图（PCD）和 FAST-LIO 自己的轨迹，**不启动 Nav2 导航，也不生成 2D 栅格地图**；2D 建图/导航仍用 5.5 的镭神 N10Plus 那一套。
+
+```bash
+cd ~/dock_arm_wheel_robot/dock_robot_ws
+
+# ① 启动 3D 建图（自动在 CustomMsg 模式下启动 Mid-360L 驱动；有显示器时同时开 RViz）
+bash scripts/mapping_3d.sh
+# 只建图不显示 RViz：bash scripts/mapping_3d.sh --no-rviz
+
+# ② 另开一个终端，键盘遥控走一圈（需要底盘串口时自动启动）
+bash scripts/keyboard_teleop.sh
+
+# ③ 保存当前累积的点云地图 -> maps_3d/<name>.pcd
+bash scripts/save_3d_map.sh my_map
+
+# ④ 回到建图终端按 Ctrl+C 结束（同时停掉本脚本启动的 FAST-LIO、Livox 驱动和 RViz）
+```
+
+要点：
+
+- FAST-LIO2 只支持 `livox_ros_driver2/msg/CustomMsg`（逐点时间戳），必须用 `msg_MID360l_launch.py`（`xfer_format=1`）。`scripts/mapping_3d.sh` 会自动用这个 launch 启动驱动；如果检测到已有驱动在运行，会检查 `/livox/lidar` 类型，是 `PointCloud2` 的 `pc2_MID360l_launch.py` 模式下会提示先停掉，不会强行使用。
+- 保存地图调用的是 FAST-LIO2 的 `/map_save`（`std_srvs/srv/Trigger`）服务，由 `scripts/save_3d_map.sh` 封装。地图写入 `maps_3d/fastlio_latest.pcd` 后复制为 `maps_3d/<name>.pcd`。**必须在建图仍在运行时保存**；Ctrl+C 退出不保证自动保存。
+- 相关话题：`/Odometry`、`/cloud_registered`（世界系点云）、`/cloud_registered_body`、`/Laser_map`（累积地图）、`/path`；RViz 配置 Fixed Frame 为 `camera_init`。这些是 FAST-LIO 建图用的，不会启动导航。
+- 配置文件：`scripts/fastlio_mid360.yaml`（来自 FAST-LIO ROS2 分支的 `config/mid360.yaml`，`map_en: true`、`pcd_save.pcd_save_en: true`）。
+- 依赖 / 一次性编译（本机已经装好）：`~/livox_ws/src/FAST_LIO`（ROS2 分支，含 `include/ikd-Tree` 子模块）与 `livox_ros_driver2` 一起编译：
+
+  ```bash
+  # 从零开始（本机已经装好，不需要再执行）：
+  sudo apt install ros-humble-pcl-ros python3-dev
+  # 先确保 livox_ros_driver2 已在 ~/livox_ws 编译安装（见上文 Mid-360L 驱动说明）
+  cd ~/livox_ws/src
+  git clone --branch ROS2 https://github.com/hku-mars/FAST_LIO.git
+  cd FAST_LIO && git submodule update --init --recursive   # 拉取 include/ikd-Tree
+  source /opt/ros/humble/setup.bash
+  source ~/livox_ws/install/setup.bash
+  cd ~/livox_ws && colcon build --packages-select fast_lio
+  ```
+
+- 运行脚本时会先 source `~/livox_ws/install/setup.bash` 再 source 本仓库，无需手动 source。
 
 已保存地图：`dock_robot_moveit_config/maps/` 下 `map_007`、`map_1725111373`、`map_1773903490`、`map_1774184152`。
 

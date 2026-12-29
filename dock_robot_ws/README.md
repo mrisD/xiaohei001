@@ -278,13 +278,28 @@ ros2 launch dock_robot_moveit_config self_map_nav.launch.py \
   map:=$(ros2 pkg prefix dock_robot_moveit_config)/share/dock_robot_moveit_config/maps/map_1774184152.yaml
 ```
 
-真机建图 / 导航走 WHEELTEC 那一套：
+真机建图 / 导航走 WHEELTEC 那一套（一键脚本）：
 
 ```bash
-ros2 launch wheeltec_slam_toolbox online_async_launch.py     # 建图
-ros2 launch wheeltec_nav2 save_map.launch.py                 # 存图
-ros2 launch wheeltec_nav2 wheeltec_nav2.launch.py            # 导航
+# ① 建图：起 底盘串口+EKF+2D雷达+slam_toolbox，有显示时同时开 RViz
+bash scripts/mapping_2d.sh
+# 另开终端：键盘遥控走一圈
+bash scripts/keyboard_teleop.sh
+
+# ② 保存地图 -> src/s100_diff/wheeltec_robot_nav2/map/<name>.yaml/.pgm
+bash scripts/save_map.sh my_map
+
+# ③ 导航（用刚保存的地图）
+ros2 launch wheeltec_nav2 wheeltec_nav2.launch.py \
+  map:=$HOME/dock_arm_wheel_robot/dock_robot_ws/src/s100_diff/wheeltec_robot_nav2/map/my_map.yaml
+
+# 原始命令（等价）：
+# ros2 launch wheeltec_slam_toolbox online_async_launch.py
+# ros2 run nav2_map_server map_saver_cli -f <绝对路径>/<name>
+# ros2 launch wheeltec_nav2 wheeltec_nav2.launch.py
 ```
+
+> 注意：仓库原有的 `wheeltec_nav2/launch/save_map.launch.py` 里写死了 `/home/wheeltec/...` 路径，本机用不了；请用 `scripts/save_map.sh`。
 
 已保存地图：`dock_robot_moveit_config/maps/` 下 `map_007`、`map_1725111373`、`map_1773903490`、`map_1774184152`。
 

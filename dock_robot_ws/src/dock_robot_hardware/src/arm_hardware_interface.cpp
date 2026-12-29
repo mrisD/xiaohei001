@@ -45,6 +45,35 @@ namespace arm_hardware
             "joint1", "joint2", "joint3", "joint4", "joint5",
             "jointr1", "jointr2", "jointr3", "jointr4", "jointr5"
         };
+
+        // ==========================================================
+        // 软件零点（2026-12-29 用户指定的当前姿态，左右臂全部 10 个关节）
+        //
+        // 这里的角度是「电机原始反馈角度」（度，未乘 JOINT_SIGN）。
+        // 由 0x08 反馈原始计数按钛虎双编输出端 18bit（262144 cnt/圈）换算：
+        //     offset_deg = raw_cnt * 360 / 262144
+        // 原始计数：
+        //   joint1  =  33662   (0x01)      jointr1 =  46574   (0x06)
+        //   joint2  =  33797   (0x02)      jointr2 =  25386   (0x07)
+        //   joint3  =  17256   (0x03)      jointr3 = -11556   (0x08)
+        //   joint4  =  -7421   (0x04)      jointr4 =   -787   (0x09)
+        //   joint5  =  29589   (0x0A)      jointr5 =  40579   (0x05)
+        //
+        // 只修正软件里的关节零点，不写电机内部参数；以后重新设零点时
+        // 更新这张表并重新编译即可。
+        // ==========================================================
+        constexpr double JOINT_ZERO_OFFSET_DEG[10] = {
+            46.2277221680,   // joint1  raw  33662
+            46.4131164551,   // joint2  raw  33797
+            23.6975097656,   // joint3  raw  17256
+            -10.1911926270,  // joint4  raw  -7421
+            40.6343078613,   // joint5  raw  29589
+            63.9596557617,   // jointr1 raw  46574
+            34.8623657227,   // jointr2 raw  25386
+            -15.8697509766,  // jointr3 raw -11556
+            -1.0807800293,   // jointr4 raw   -787
+            55.7267761230    // jointr5 raw  40579
+        };
     }
 
     hardware_interface::CallbackReturn ArmHardwareInterface::
@@ -143,7 +172,9 @@ namespace arm_hardware
                 continue;
             }
 
-            _jnt_position_state[i] = jointSign(i) * state.position_deg * M_PI / 180.0;
+            // 软件零点：先减掉标定姿态的原始角度，再按关节方向换算
+            _jnt_position_state[i] =
+                jointSign(i) * (state.position_deg - JOINT_ZERO_OFFSET_DEG[i]) * M_PI / 180.0;
             _jnt_velocity_state[i] = 0.0;
             _jnt_torque_state[i] = 0.0;
 
@@ -161,7 +192,7 @@ namespace arm_hardware
 
             RCLCPP_INFO(
                 logger,
-                "读取初始位置成功: %s, motor_id=0x%02X, position=%.3f deg, %.6f rad",
+                "读取初始位置成功: %s, motor_id=0x%02X, motor_raw=%.3f deg, joint_after_zero=%.6f rad",
                 JOINT_NAMES[i],
                 MOTOR_IDS[i],
                 state.position_deg,
@@ -255,11 +286,13 @@ namespace arm_hardware
         (void)period;
         if(m_isCANOpened)
         {
-            // 非阻塞读取最新值，并用 JOINT_SIGN 从「电机正方向」换算到「ROS 关节正方向」
+            // 非阻塞读取最新值：先减去软件零点偏移，再用 JOINT_SIGN 换算到 ROS 关节正方向
             for (size_t i = 0; i < 10; ++i)
             {
                 _jnt_position_state[i] =
-                    jointSign(i) * _can_ptr->motor_get_angle(MOTOR_IDS[i]) * M_PI / 180.0;
+                    jointSign(i) *
+                    (_can_ptr->motor_get_angle(MOTOR_IDS[i]) - JOINT_ZERO_OFFSET_DEG[i]) *
+                    M_PI / 180.0;
             }
         }  
         // RCLCPP_INFO(get_logger(), "STATE arm_base_forearm_joint_pos: %lf, forearm_hand_joint_pos: %lf",
@@ -284,12 +317,13 @@ namespace arm_hardware
                 if(m_isCANOpened)
                 {
                     // 批量发送所有电机命令。
-                    // 先用 JOINT_SIGN 把「ROS 关节正方向」换算回「电机正方向」，再由度转编码器。
-                    // 必须和 read() 用同一套符号，否则会形成正反馈。
+                    // 先用 JOINT_SIGN 把「ROS 关节正方向」换算回「电机正方向」，
+                    // 再加回软件零点偏移；必须和 read() 用同一套偏移/符号，否则会形成正反馈。
                     std::map<unsigned int, float> commands;
                     for (size_t i = 0; i < 10; ++i)
                     {
                         commands[MOTOR_IDS[i]] = static_cast<float>(
+                            JOINT_ZERO_OFFSET_DEG[i] +
                             jointSign(i) * _jnt_position_command[i] * 180.0 / M_PI);
                     }
 

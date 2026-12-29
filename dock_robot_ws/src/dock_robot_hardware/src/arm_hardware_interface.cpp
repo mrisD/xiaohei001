@@ -8,8 +8,10 @@ namespace arm_hardware
     //   +1.0 : 电机正方向 == URDF 中该关节 <axis> 的正方向
     //   -1.0 : 相反（需要取反）
     //
-    // 全部 10 个臂关节的电机转向与 URDF 正方向整体相反，故统一取 -1。
-    // 这样仿真(mock/Gazebo，直接用 URDF)与真机的运动方向一致。
+    // 左臂 joint1、joint3 实测运动方向与 URDF 正方向相同，均取 +1；
+    // 左臂 joint2/joint4/joint5 取 -1。
+    // 右臂 jointr1、jointr3 取 +1，jointr2/jointr4/jointr5 取 -1。
+    // 2026-12-29：左臂 joint1、joint3 原来取 -1 时运动方向反了，改为 +1。
     //
     // 注意：这里必须同时对「读」和「写」生效。
     //   read()  : state = SIGN * 电机角度
@@ -23,10 +25,8 @@ namespace arm_hardware
     {
         constexpr size_t JOINT_SIGN_NUM = 15;
         constexpr double JOINT_SIGN[JOINT_SIGN_NUM] = {
-            -1.0, -1.0, -1.0, -1.0, -1.0,   // 0..4   joint1..joint5   (CAN1 左臂)
-            +1.0, -1.0, +1.0, -1.0, -1.0,   // 5..9   jointr1..jointr5
-                                            //        jointr1(5)、jointr3(7) 的电机方向
-                                            //        与其余关节相反，单独取 +1.0
+            +1.0, -1.0, +1.0, -1.0, -1.0,   // 0..4   joint1..joint5   (CAN1 左臂)
+            +1.0, -1.0, +1.0, -1.0, -1.0,   // 5..9   jointr1..jointr5 (CAN2 右臂)
              1.0,  1.0,  1.0,  1.0,  1.0    // 10..14 轮子/升降/夹爪：不走 CAN，保持原样
         };
 

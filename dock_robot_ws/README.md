@@ -197,6 +197,9 @@ ros2 launch turn_on_wheeltec_robot wheeltec_sensors.launch.py
 
 # 键盘遥控
 ros2 run wheeltec_robot_keyboard wheeltec_keyboard
+
+# 或：用脚本（没起底盘串口时自动起 base_serial；Ctrl+C 退出时一并停掉）
+bash scripts/keyboard_teleop.sh
 ```
 
 整机联调通常开两个终端：

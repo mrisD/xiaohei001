@@ -27,7 +27,7 @@ if pgrep -f 'wheeltec_robot_node' >/dev/null 2>&1; then
     echo "[keyboard_teleop] 检测到底盘驱动已在运行，直接启动键盘遥控"
 else
     echo "[keyboard_teleop] 启动底盘串口驱动 (base_serial.launch.py)..."
-    ros2 launch turn_on_wheeltec_robot base_serial.launch.py > "$BASE_LOG" 2>&1 &
+    setsid ros2 launch turn_on_wheeltec_robot base_serial.launch.py > "$BASE_LOG" 2>&1 &
     BASE_PID=$!
 
     # 等 /odom 出现，最多 10 秒
@@ -47,13 +47,19 @@ else
 fi
 
 cleanup() {
+    trap - EXIT INT TERM HUP
     if [ -n "$BASE_PID" ]; then
         echo
         echo "[keyboard_teleop] 停止底盘驱动"
-        kill -INT "$BASE_PID" 2>/dev/null
+        # 底盘 launch 用 setsid 起了独立进程组，整组发 SIGINT
+        kill -INT -- "-$BASE_PID" 2>/dev/null || kill -INT "$BASE_PID" 2>/dev/null
+        sleep 2
+        if kill -0 "$BASE_PID" 2>/dev/null; then
+            kill -TERM -- "-$BASE_PID" 2>/dev/null || kill "$BASE_PID" 2>/dev/null
+        fi
     fi
 }
-trap cleanup EXIT
+trap cleanup EXIT INT TERM HUP
 
 echo "[keyboard_teleop] 键盘遥控已启动（Ctrl+C 退出）"
 ros2 run wheeltec_robot_keyboard wheeltec_keyboard

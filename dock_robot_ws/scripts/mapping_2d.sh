@@ -46,7 +46,8 @@ LOG=/tmp/mapping_2d.log
 RVIZ_LOG=/tmp/mapping_2d_rviz.log
 
 echo "[mapping_2d] 启动在线建图 (wheeltec_slam_toolbox/online_async_launch.py) ..."
-ros2 launch wheeltec_slam_toolbox online_async_launch.py > "$LOG" 2>&1 &
+# setsid：让 launch 和它启动的所有节点在同一个独立进程组里，退出时能整组清理
+setsid ros2 launch wheeltec_slam_toolbox online_async_launch.py > "$LOG" 2>&1 &
 MAP_PID=$!
 
 # 等 /map 出现（最多约 40 秒）
@@ -72,23 +73,25 @@ echo "[mapping_2d] 建图已就绪：/map 在线（日志 $LOG）"
 
 RVIZ_PID=""
 cleanup() {
-    trap - EXIT INT TERM
+    trap - EXIT INT TERM HUP
     echo
     echo "[mapping_2d] 正在停止建图..."
+    # 两组各自是一个进程组（setsid），先整组发 SIGINT（等价于终端 Ctrl+C）
     if [ -n "$RVIZ_PID" ]; then
-        kill -INT "$RVIZ_PID" 2>/dev/null
+        kill -INT -- "-$RVIZ_PID" 2>/dev/null || kill -INT "$RVIZ_PID" 2>/dev/null
     fi
-    kill -INT "$MAP_PID" 2>/dev/null
+    kill -INT -- "-$MAP_PID" 2>/dev/null || kill -INT "$MAP_PID" 2>/dev/null
     sleep 3
-    if [ -n "$RVIZ_PID" ] && kill -0 "$RVIZ_PID" 2>/dev/null; then
-        kill "$RVIZ_PID" 2>/dev/null
-    fi
-    if kill -0 "$MAP_PID" 2>/dev/null; then
-        kill "$MAP_PID" 2>/dev/null
-    fi
+    # 还活着的就 SIGTERM 整组
+    for p in "$RVIZ_PID" "$MAP_PID"; do
+        if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+            kill -TERM -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null
+        fi
+    done
+    sleep 2
     echo "[mapping_2d] 已停止"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT INT TERM HUP
 
 # 不在桌面终端里时，尝试用 Jetson 的 :0 显示
 if [ -z "$DISPLAY" ] && [ -S /tmp/.X11-unix/X0 ]; then
@@ -99,7 +102,7 @@ fi
 if [ "$NO_RVIZ" = "0" ]; then
     RV_CFG="$PWD/install/wheeltec_nav2/share/wheeltec_nav2/rviz/wheeltec.rviz"
     if [ -n "$DISPLAY" ] && [ -f "$RV_CFG" ]; then
-        LC_NUMERIC=C QT_QPA_PLATFORM=xcb RVIZ_DISABLE_LIBINPUT=1 \
+        setsid env LC_NUMERIC=C QT_QPA_PLATFORM=xcb RVIZ_DISABLE_LIBINPUT=1 \
             rviz2 -d "$RV_CFG" > "$RVIZ_LOG" 2>&1 &
         RVIZ_PID=$!
         echo "[mapping_2d] RViz 已启动（Fixed Frame: map，显示 /map 与 /scan）"

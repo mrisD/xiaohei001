@@ -354,6 +354,34 @@ bash scripts/save_3d_map.sh my_map
 bash scripts/save_cartographer_map.sh     # 注意脚本里的 MAP_PATH 是硬编码的，先改
 ```
 
+### 5.7 深度相机网页预览（Orbbec Gemini 335L）
+
+工控机已安装 `ros-humble-orbbec-camera`、`ros-humble-orbbec-camera-msgs`、`ros-humble-orbbec-description`、`ros-humble-web-video-server`，并安装了 udev 规则 `99-obsensor-libusb.rules`。用 `start_orbbec_web.sh` 一键启动相机和网页视频服务：
+
+```bash
+# 前台启动（Ctrl+C 同时停止相机和网页服务）
+bash scripts/start_orbbec_web.sh
+
+# 后台运行（返回终端，服务继续运行）
+bash scripts/start_orbbec_web.sh --daemon
+
+# 查看状态 / 停止
+bash scripts/start_orbbec_web.sh --status
+bash scripts/start_orbbec_web.sh --stop
+```
+
+启动后浏览器访问（把 `<IP>` 换成工控机 IP，默认 8080）：
+
+- 彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/color/image_raw`
+- 彩色 MJPEG：`http://<IP>:8080/stream?topic=/camera/color/image_raw`
+- 话题首页：`http://<IP>:8080/`
+
+说明：
+
+- 当前 G335Lg 走 USB2.1 时实际输出彩色 1280×720@10fps、深度 848×480@10fps；换 USB3.0 口可尝试更高帧率。
+- 深度话题 `/camera/depth/image_raw` 是 16UC1，`web_video_server` 默认的 JPEG/MJPEG 不能直接转换；网页先看彩色，深度和点云在 ROS 里用 `/camera/depth/image_raw`、`/camera/depth/points`。
+- 日志：`/tmp/orbbec_camera.log`、`/tmp/web_video_server.log`。脚本会检查相机是否连接、8080 端口是否被占用，并在启动后用彩色快照确认网页服务可用。
+
 ---
 
 ## 6. 仿真 ↔ 真机切换

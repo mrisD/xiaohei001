@@ -354,12 +354,12 @@ bash scripts/save_3d_map.sh my_map
 bash scripts/save_cartographer_map.sh     # 注意脚本里的 MAP_PATH 是硬编码的，先改
 ```
 
-### 5.7 深度相机网页预览（Orbbec Gemini 335L）
+### 5.7 深度相机网页预览（Orbbec Gemini 335L / 335Lg）
 
-工控机已安装 `ros-humble-orbbec-camera`、`ros-humble-orbbec-camera-msgs`、`ros-humble-orbbec-description`、`ros-humble-web-video-server`，并安装了 udev 规则 `99-obsensor-libusb.rules`。用 `start_orbbec_web.sh` 一键启动相机和网页视频服务：
+工控机已安装 `ros-humble-orbbec-camera`、`ros-humble-orbbec-camera-msgs`、`ros-humble-orbbec-description`、`ros-humble-web-video-server`，并安装了 udev 规则 `99-obsensor-libusb.rules`。用 `start_orbbec_web.sh` 一键启动相机、深度伪彩色节点和网页视频服务：
 
 ```bash
-# 前台启动（Ctrl+C 同时停止相机和网页服务）
+# 前台启动（Ctrl+C 同时停止相机、深度伪彩色和网页服务）
 bash scripts/start_orbbec_web.sh
 
 # 后台运行（返回终端，服务继续运行）
@@ -373,14 +373,16 @@ bash scripts/start_orbbec_web.sh --stop
 启动后浏览器访问（把 `<IP>` 换成工控机 IP，默认 8080）：
 
 - 彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/color/image_raw`
+- 深度伪彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/depth/colorized`
 - 彩色 MJPEG：`http://<IP>:8080/stream?topic=/camera/color/image_raw`
+- 深度伪彩色 MJPEG：`http://<IP>:8080/stream?topic=/camera/depth/colorized`
 - 话题首页：`http://<IP>:8080/`
 
 说明：
 
-- 当前 G335Lg 走 USB2.1 时实际输出彩色 1280×720@10fps、深度 848×480@10fps；换 USB3.0 口可尝试更高帧率。
-- 深度话题 `/camera/depth/image_raw` 是 16UC1，`web_video_server` 默认的 JPEG/MJPEG 不能直接转换；网页先看彩色，深度和点云在 ROS 里用 `/camera/depth/image_raw`、`/camera/depth/points`。
-- 日志：`/tmp/orbbec_camera.log`、`/tmp/web_video_server.log`。脚本会检查相机是否连接、8080 端口是否被占用，并在启动后用彩色快照确认网页服务可用。
+- 相机接 USB3.2 时实测可输出彩色 1280×720@30fps、深度 848×480@30fps；接 USB2.1 时驱动会降到约 10fps 档。
+- 原始深度话题 `/camera/depth/image_raw` 是 16UC1，网页 JPEG/MJPEG 不能直接转换；`depth_colorizer.py` 把它转成 bgr8 伪彩色并发布到 `/camera/depth/colorized`，网页看这个伪彩色话题。原始深度和点云 `/camera/depth/points` 不变。伪彩色默认显示 0.2–5.0 m，可用 `--ros-args -p min_depth_m:=... -p max_depth_m:=...` 调整。
+- 日志：`/tmp/orbbec_camera.log`、`/tmp/depth_colorizer.log`、`/tmp/web_video_server.log`。脚本会检查相机是否连接、8080 端口是否被占用，并在启动后用彩色和深度伪彩色快照确认网页服务可用。
 
 ---
 

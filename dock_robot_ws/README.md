@@ -365,6 +365,9 @@ bash scripts/start_orbbec_web.sh
 # 后台运行（返回终端，服务继续运行）
 bash scripts/start_orbbec_web.sh --daemon
 
+# 可选：恢复 1280×720（当前 WiFi 下建议 10fps，30fps 带宽不够会卡顿）
+bash scripts/start_orbbec_web.sh --daemon --color-width 1280 --color-height 720 --color-fps 10
+
 # 查看状态 / 停止
 bash scripts/start_orbbec_web.sh --status
 bash scripts/start_orbbec_web.sh --stop
@@ -372,15 +375,17 @@ bash scripts/start_orbbec_web.sh --stop
 
 启动后浏览器访问（把 `<IP>` 换成工控机 IP，默认 8080）：
 
-- 彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/color/image_raw`
-- 深度伪彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/depth/colorized`
-- 彩色 MJPEG：`http://<IP>:8080/stream?topic=/camera/color/image_raw`
-- 深度伪彩色 MJPEG：`http://<IP>:8080/stream?topic=/camera/depth/colorized`
+- 彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/color/image_raw&type=ros_compressed`
+- 深度伪彩色画面：`http://<IP>:8080/stream_viewer?topic=/camera/depth/colorized&type=mjpeg&width=640&height=360&quality=60`
+- 彩色流：`http://<IP>:8080/stream?topic=/camera/color/image_raw&type=ros_compressed`
+- 深度伪彩色流：`http://<IP>:8080/stream?topic=/camera/depth/colorized&type=mjpeg&width=640&height=360&quality=60`
 - 话题首页：`http://<IP>:8080/`
 
 说明：
 
-- 相机接 USB3.2 时实测可输出彩色 1280×720@30fps、深度 848×480@30fps；接 USB2.1 时驱动会降到约 10fps 档。
+- 低延迟默认配置：彩色 **640×480@30fps**（相机原生 MJPG，网页用 `type=ros_compressed` 直接转发，不再二次编码）、深度 **848×480@30fps**；点云默认关闭（`--with-point-cloud` 可开启）。深度伪彩色节点限 10fps，网页端按 640×360、质量 60 显示。
+- 当前工控机 WiFi 实测吞吐约 **1.6MB/s**；1280×720@30fps 的压缩彩色流约 **2.8MB/s**，带宽不足会导致 `web_video_server` 的 TCP 发送队列积压，画面延迟越来越高。低延迟配置下彩色约 1.2MB/s，彩色+深度两路同时打开约 1.4MB/s。相机本身仍支持 USB3.2 下彩色 1280×720@30fps、深度 848×480@30fps；需要高分辨率可用 `--color-width 1280 --color-height 720 --color-fps 10`，或改用有线/更好的 WiFi/5GHz 链路。
+- 如果系统同时运行 MoveIt/RViz，RViz2 会占用大量 CPU（实测约 1.4–1.6 个核），也会增加相机延迟；只做网页预览时建议关掉 RViz。
 - 原始深度话题 `/camera/depth/image_raw` 是 16UC1，网页 JPEG/MJPEG 不能直接转换；`depth_colorizer.py` 把它转成 bgr8 伪彩色并发布到 `/camera/depth/colorized`，网页看这个伪彩色话题。原始深度和点云 `/camera/depth/points` 不变。伪彩色默认显示 0.2–5.0 m，可用 `--ros-args -p min_depth_m:=... -p max_depth_m:=...` 调整。
 - 日志：`/tmp/orbbec_camera.log`、`/tmp/depth_colorizer.log`、`/tmp/web_video_server.log`。脚本会检查相机是否连接、8080 端口是否被占用，并在启动后用彩色和深度伪彩色快照确认网页服务可用。
 

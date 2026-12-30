@@ -11,11 +11,15 @@
   max_depth_m   默认 5.0（米）
   depth_scale   默认 0.001（米/计数；Orbbec 当前为 1mm/计数）
   colormap      默认 jet（OpenCV ColormapTypes 名称，jet/hsv/turbo 等）
+  max_fps       默认 10（最大发布帧率；设为 0 表示不限制）
 """
+import time
+
 import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from rclpy.executors import ExternalShutdownException
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge, CvBridgeError
 
@@ -37,6 +41,7 @@ class DepthColorizer(Node):
         self.declare_parameter('max_depth_m', 5.0)
         self.declare_parameter('depth_scale', 0.001)
         self.declare_parameter('colormap', 'jet')
+        self.declare_parameter('max_fps', 10.0)
 
         self.input_topic = self.get_parameter('input_topic').value
         self.output_topic = self.get_parameter('output_topic').value
@@ -44,6 +49,7 @@ class DepthColorizer(Node):
         self.max_depth_m = float(self.get_parameter('max_depth_m').value)
         self.depth_scale = float(self.get_parameter('depth_scale').value)
         self.colormap_name = str(self.get_parameter('colormap').value).lower()
+        self.max_fps = float(self.get_parameter('max_fps').value)
         if self.colormap_name not in COLORMAPS:
             self.get_logger().warn(
                 f'未知 colormap "{self.colormap_name}"，改用 jet')
@@ -52,6 +58,20 @@ class DepthColorizer(Node):
         if self.max_depth_m <= self.min_depth_m or self.depth_scale <= 0.0:
             self.get_logger().warn('min/max/depth_scale 参数不合法，改用默认 0.2–5.0m')
             self.min_depth_m, self.max_depth_m, self.depth_scale = 0.2, 5.0, 0.001
+        if self.max_fps < 0.0:
+            self.get_logger().warn('max_fps 不能为负数，设为 0（不限制）')
+            self.max_fps = 0.0
+        self.min_interval = (1.0 / self.max_fps) if self.max_fps > 0.0 else 0.0
+        self.last_publish_time = float('-inf')
+
+        # 预先计算裁剪边界和缩放系数；先 clip 再 convertScaleAbs，
+        # 避免比最近距离还小的读数取绝对值后又变亮
+        self.min_cnt = max(1, int(round(self.min_depth_m / self.depth_scale)))
+        self.max_cnt = max(
+            self.min_cnt + 1,
+            int(round(self.max_depth_m / self.depth_scale)))
+        self.depth_alpha = 255.0 / float(self.max_cnt - self.min_cnt)
+        self.depth_beta = -self.min_cnt * self.depth_alpha
 
         self.bridge = CvBridge()
         self.frames = 0
@@ -62,9 +82,14 @@ class DepthColorizer(Node):
         self.get_logger().info(
             f'{self.input_topic} (16UC1) -> {self.output_topic} (bgr8), '
             f'range {self.min_depth_m:.2f}..{self.max_depth_m:.2f} m, '
-            f'colormap={self.colormap_name}')
+            f'colormap={self.colormap_name}, max_fps={self.max_fps:g}')
 
     def on_image(self, msg):
+        if self.min_interval > 0.0:
+            now = time.monotonic()
+            if now - self.last_publish_time < self.min_interval:
+                return
+            self.last_publish_time = now
         try:
             depth = self.bridge.imgmsg_to_cv2(msg, desired_encoding='16UC1')
         except (CvBridgeError, Exception) as exc:
@@ -74,13 +99,9 @@ class DepthColorizer(Node):
             return
 
         arr = np.asarray(depth, dtype=np.uint16)
-        min_cnt = max(1, int(round(self.min_depth_m / self.depth_scale)))
-        max_cnt = max(min_cnt + 1, int(round(self.max_depth_m / self.depth_scale)))
-        clipped = np.clip(arr, min_cnt, max_cnt)
-        normalized = (
-            (clipped.astype(np.float32) - min_cnt) *
-            (255.0 / float(max_cnt - min_cnt))
-        ).astype(np.uint8)
+        clipped = np.clip(arr, self.min_cnt, self.max_cnt)
+        normalized = cv2.convertScaleAbs(
+            clipped, alpha=self.depth_alpha, beta=self.depth_beta)
         color = cv2.applyColorMap(normalized, self.colormap)
         # 0 表示无效深度，保持黑色，避免和最近距离的红色混淆
         color[arr == 0] = (0, 0, 0)
@@ -94,7 +115,7 @@ class DepthColorizer(Node):
         out.header = msg.header
         self.pub.publish(out)
         self.frames += 1
-        if self.frames == 1 or self.frames % 900 == 0:
+        if self.frames == 1 or self.frames % 300 == 0:
             self.get_logger().info(f'published {self.frames} colorized depth frames')
 
 
@@ -103,7 +124,7 @@ def main():
     node = DepthColorizer()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         try:
